@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
+import { getApiKey, subscribeApiKey } from '../../lib/apiKey'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { Logo } from '../ui/Logo'
@@ -18,6 +19,8 @@ interface Props {
   onOpenSidebar: () => void
   onNavPlanner: () => void
   onNavDestinations: () => void
+  /** open the bring-your-own-key dialog (GitHub Pages has no server key) */
+  onOpenApiKey: () => void
 }
 
 export function SiteHeader({
@@ -29,8 +32,13 @@ export function SiteHeader({
   onOpenSidebar,
   onNavPlanner,
   onNavDestinations,
+  onOpenApiKey,
 }: Props) {
   const [scrolled, setScrolled] = useState(false)
+  const [hasKey, setHasKey] = useState(() => Boolean(getApiKey()))
+
+  // Reflect key saved/removed anywhere in the app.
+  useEffect(() => subscribeApiKey(() => setHasKey(Boolean(getApiKey()))), [])
 
   // Blur the bar in once the hero starts sliding under it.
   useEffect(() => {
@@ -88,6 +96,19 @@ export function SiteHeader({
         )}
 
         <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.iconBtn}
+            onClick={onOpenApiKey}
+            aria-label={
+              hasKey ? 'Gemini API key (saved)' : 'Add your Gemini API key'
+            }
+            title={hasKey ? 'Gemini API key saved' : 'Add your Gemini API key'}
+          >
+            <Icon name="shield" size={20} />
+            {!hasKey && <span className={styles.keyDot} aria-hidden="true" />}
+          </button>
+
           <button
             type="button"
             className={styles.iconBtn}

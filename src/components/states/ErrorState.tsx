@@ -7,6 +7,8 @@ interface Props {
   error: ErrorInfo
   onRetry: () => void
   onStartOver: () => void
+  /** when the failure is a missing/invalid key, offer the key dialog directly */
+  onAddApiKey?: () => void
 }
 
 const KIND_LABEL: Record<ErrorInfo['kind'], string> = {
@@ -17,7 +19,7 @@ const KIND_LABEL: Record<ErrorInfo['kind'], string> = {
   http: 'service error',
 }
 
-export function ErrorState({ error, onRetry, onStartOver }: Props) {
+export function ErrorState({ error, onRetry, onStartOver, onAddApiKey }: Props) {
   return (
     <div className={styles.state} role="alert">
       <div className={`${styles.stateIcon} ${styles.err}`}>
@@ -29,6 +31,11 @@ export function ErrorState({ error, onRetry, onStartOver }: Props) {
         <p>{error.message}</p>
       </div>
       <div className={styles.actions}>
+        {onAddApiKey && (
+          <Button variant="secondary" icon="shield" onClick={onAddApiKey}>
+            Add API key
+          </Button>
+        )}
         <Button variant="primary" icon="retry" onClick={onRetry}>
           Try again
         </Button>

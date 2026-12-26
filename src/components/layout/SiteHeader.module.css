@@ -109,6 +109,7 @@
   margin-left: auto;
 }
 .iconBtn {
+  position: relative;
   display: grid;
   place-items: center;
   width: 36px;
@@ -137,6 +138,19 @@
 }
 .iconBtn:active {
   transform: scale(0.92);
+}
+
+/* amber dot on the key button while no Gemini key is saved yet */
+.keyDot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--warning);
+  border: 1.5px solid var(--bg-elevated);
+  pointer-events: none;
 }
 .cta {
   margin-left: 2px;

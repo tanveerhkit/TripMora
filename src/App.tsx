@@ -7,6 +7,7 @@ import { getAtmosphere, type AtmosphereId } from './lib/atmosphere'
 import { relativeTime } from './lib/format'
 import { countStops } from './lib/itineraryOps'
 import { destinationToPrompt } from './lib/dreamPrompt'
+import { getApiKey } from './lib/apiKey'
 import type { StoredSession } from './lib/storage'
 import type { DestinationRec, DreamAnswers } from './types/dream'
 import { Button } from './components/ui/Button'
@@ -23,6 +24,7 @@ import { LoadingDream } from './components/states/LoadingDream'
 import { ErrorState } from './components/states/ErrorState'
 import { ItineraryView } from './components/Itinerary/ItineraryView'
 import { SessionSidebar } from './components/Sessions/SessionSidebar'
+import { ApiKeyDialog } from './components/ApiKey/ApiKeyDialog'
 import { AtmosphereBackdrop } from './components/Atmosphere/AtmosphereBackdrop'
 import { AtmosphereAudio } from './components/Atmosphere/AtmosphereAudio'
 import styles from './App.module.css'
@@ -36,6 +38,7 @@ export default function App() {
   const { theme, toggle } = useTheme()
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [apiKeyOpen, setApiKeyOpen] = useState(false)
   const [basePrompt, setBasePrompt] = useState('')
   const [screen, setScreen] = useState<Screen>('home')
   const [dreamAnswers, setDreamAnswers] = useState<DreamAnswers | null>(null)
@@ -48,6 +51,32 @@ export default function App() {
   const scrollToHero = useCallback(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
+
+  // GitHub Pages has no server key: when planning fails for a missing/invalid
+  // key, open the bring-your-own-key dialog instead of dead-ending.
+  const keyErrorMessage =
+    itin.status === 'error' && itin.error && /api key/i.test(itin.error.message)
+      ? itin.error.message
+      : dream.status === 'error' && dream.error && /api key/i.test(dream.error.message)
+        ? dream.error.message
+        : null
+  useEffect(() => {
+    if (keyErrorMessage) setApiKeyOpen(true)
+  }, [keyErrorMessage])
+
+  const handleApiKeyChanged = useCallback(() => {
+    if (!getApiKey()) return
+    // A key was just saved: re-run whichever request hit the key error.
+    if (itin.status === 'error' && itin.error && /api key/i.test(itin.error.message)) {
+      itin.retry()
+    } else if (
+      dream.status === 'error' &&
+      dream.error &&
+      /api key/i.test(dream.error.message)
+    ) {
+      dream.retry()
+    }
+  }, [itin, dream])
 
   // Autosave the current itinerary whenever it changes.
   useEffect(() => {
@@ -140,6 +169,7 @@ export default function App() {
         onOpenSidebar={() => setSidebarOpen(true)}
         onNavPlanner={openPlanner}
         onNavDestinations={scrollToHero}
+        onOpenApiKey={() => setApiKeyOpen(true)}
       />
 
       <main className={styles.main}>
@@ -200,7 +230,16 @@ export default function App() {
                 {isGenerating && <LoadingItinerary mode="generate" />}
 
                 {itinErrorNoItin && itin.error && (
-                  <ErrorState error={itin.error} onRetry={itin.retry} onStartOver={handleNewTrip} />
+                  <ErrorState
+                    error={itin.error}
+                    onRetry={itin.retry}
+                    onStartOver={handleNewTrip}
+                    onAddApiKey={
+                      /api key/i.test(itin.error.message)
+                        ? () => setApiKeyOpen(true)
+                        : undefined
+                    }
+                  />
                 )}
 
                 {hasItinerary && !isGenerating && itin.itinerary && (
@@ -209,6 +248,16 @@ export default function App() {
                       <div className={styles.banner} role="alert">
                         <Icon name="warning" size={20} />
                         <span className={styles.bannerText}>{itin.error.message}</span>
+                        {/api key/i.test(itin.error.message) && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon="shield"
+                            onClick={() => setApiKeyOpen(true)}
+                          >
+                            Add API key
+                          </Button>
+                        )}
                         <Button variant="secondary" size="sm" icon="retry" onClick={itin.retry}>
                           Retry
                         </Button>
@@ -229,7 +278,16 @@ export default function App() {
               dream.isLoading ? (
                 <LoadingDream />
               ) : dream.status === 'error' && dream.error ? (
-                <ErrorState error={dream.error} onRetry={dream.retry} onStartOver={handleNewTrip} />
+                <ErrorState
+                  error={dream.error}
+                  onRetry={dream.retry}
+                  onStartOver={handleNewTrip}
+                  onAddApiKey={
+                    /api key/i.test(dream.error.message)
+                      ? () => setApiKeyOpen(true)
+                      : undefined
+                  }
+                />
               ) : dream.result ? (
                 <DreamResults
                   result={dream.result}
@@ -279,6 +337,12 @@ export default function App() {
         onClose={() => setSidebarOpen(false)}
         onSelect={handleSelectSession}
         onDelete={handleDeleteSession}
+      />
+
+      <ApiKeyDialog
+        open={apiKeyOpen}
+        onClose={() => setApiKeyOpen(false)}
+        onChanged={handleApiKeyChanged}
       />
     </div>
   )

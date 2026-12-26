@@ -70,7 +70,7 @@ There are two ways in:
 | Drag/drop| `@dnd-kit` (accessible, keyboard-friendly)                    |
 | Parsing  | `zod` for the structural gate + a custom normalizer           |
 | AI       | Google **Gemini** free tier, OpenAI-compatible chat API, JSON mode |
-| Backend  | Vercel serverless function (`/api/generate`) — keeps the key server-side |
+| Hosting  | **GitHub Pages only** — static site deployed by GitHub Actions; the browser calls Gemini directly with the visitor's own key (no server) |
 | Tests    | Vitest + Testing Library                                      |
 
 Everything here is free. No paid services are required.
@@ -94,19 +94,23 @@ npm install
 
 ### 3. Add your API key
 
+TripMora is hosted on GitHub Pages, which is static-only — there is no server
+to hide a shared key on. Instead, each visitor pastes their **own free**
+Gemini key into the app (shield icon in the header) the first time they plan
+a trip. The key is stored **only in that browser** (localStorage) and sent
+only to Google.
+
+For local development you can alternatively set it in `.env`:
+
 ```bash
 cp .env.example .env
 ```
 
-Then edit `.env`:
-
 ```env
-GEMINI_API_KEY=your_gemini_api_key_here
-# optional: GEMINI_MODEL=gemini-flash-latest
+# optional, local dev only — baked into the dev bundle, never commit a real key
+VITE_GEMINI_API_KEY=your_gemini_api_key_here
+# optional: VITE_GEMINI_MODEL=gemini-2.5-flash
 ```
-
-The key is only ever read by the serverless function — it is **never** exposed
-to the browser.
 
 ### 4. Run it
 
@@ -114,9 +118,9 @@ to the browser.
 npm run dev          # or: npm start
 ```
 
-Open <http://localhost:5173>. `npm run dev` runs the app **and** the AI route
-together (a small dev-only Vite middleware reuses the same serverless handler),
-so you don’t need the Vercel CLI to develop locally.
+Open <http://localhost:5173>, click the shield icon, and paste your free
+Gemini key (or set `VITE_GEMINI_API_KEY` in `.env` as above). The browser
+calls Gemini directly — there is no local server route anymore.
 
 ### 5. Test / build
 
@@ -127,27 +131,38 @@ npm run build        # type-check + production build
 
 ---
 
-## Deploy to Vercel (free)
+## Deploy — GitHub Pages only (free, no Vercel)
 
-1. Push this repo to GitHub.
-2. On [vercel.com](https://vercel.com), **Add New → Project** and import the repo.
-   Vercel auto-detects Vite and treats `/api` as serverless functions — no extra
-   config needed.
-3. In **Settings → Environment Variables**, add:
-   - `GEMINI_API_KEY` = your key
-   - _(optional)_ `GEMINI_MODEL`
-4. **Deploy.** That’s it — the frontend is static and the AI call runs on Vercel’s
-   serverless runtime.
+Hosting is **GitHub-only**: GitHub Actions builds the app and publishes it to
+GitHub Pages on every push to `main` (`.github/workflows/pages.yml`).
 
----
+1. Push to `main` on GitHub. That's the deploy — no extra dashboard needed.
+2. In the repo, go to **Settings → Pages** and set the source to
+   **GitHub Actions** (the workflow also enables this automatically).
+3. Your site goes live at `https://<username>.github.io/TripMora/`.
+
+Because Pages is static-only, there is no serverless `/api` route and no
+shared server key. Visitors add their own free Gemini key in the app
+(shield icon → _Your Gemini API key_); it's kept in their browser's
+localStorage only. If you want a site-wide default model, set a repo
+variable `VITE_GEMINI_MODEL` (Settings → Secrets and variables → Actions →
+Variables) — leave `VITE_GEMINI_API_KEY` unset so no key is baked into the
+public bundle.
+
+> Migrating from Vercel? Just stop using the Vercel project — GitHub Pages
+> needs nothing from it. The old serverless handler (`api/generate.js`) has
+> been removed; its prompts and request logic now live in
+> `src/lib/prompts.ts` / `src/lib/api.ts`.
 
 ## AI-usage note
 
 **How the app uses the model**
 
-- The browser sends the trip description to `POST /api/generate`. The serverless
-  function adds the Gemini API key server-side and calls Gemini’s OpenAI-compatible
-  Chat Completions API with `response_format: { type: "json_object" }` (JSON mode).
+- The browser calls Gemini’s OpenAI-compatible Chat Completions API directly
+  (`response_format: { type: "json_object" }`, JSON mode) using the visitor’s own
+  API key from localStorage — GitHub Pages has no server to hold a shared key.
+  The prompts live in [`src/lib/prompts.ts`](src/lib/prompts.ts) and the client
+  in [`src/lib/api.ts`](src/lib/api.ts).
 - A carefully written system prompt asks for a **fixed JSON schema**: trip meta,
   days, timed stops (with category, duration, cost and a local-guide tip), a
   budget breakdown, a packing list and travel tips.
@@ -161,7 +176,7 @@ npm run build        # type-check + production build
   returns a separate destinations schema, validated by
   [`parseDream`](src/lib/parseDream.ts) into interactive match cards.
 
-**Model**: default `gemini-flash-lite-latest` (configurable via `GEMINI_MODEL`) —
+**Model**: default `gemini-flash-lite-latest` (configurable via `VITE_GEMINI_MODEL`) —
 fast, free, and good at following JSON schemas, with a generous free-tier daily
 limit. The request sends `reasoning_effort: 'low'` (no chain-of-thought is needed
 to fill a fixed schema, and leaving it on can consume the token budget and
@@ -196,14 +211,14 @@ These paths are covered by tests in
 ## Project structure
 
 ```
-api/
-  generate.js            # serverless function — the only place the key is used
 src/
   lib/
+    prompts.ts           # Gemini system prompts (bundled client-side)
+    api.ts               # browser client that calls Gemini directly
+    apiKey.ts            # visitor's own Gemini key (localStorage)
     parseItinerary.ts    # validate + normalize messy AI JSON  ← the important bit
     parseDream.ts        # same, for destination suggestions
     safe.ts              # shared defensive JSON accessors
-    api.ts               # fetch client with retry + typed errors
     itineraryOps.ts      # pure, immutable itinerary edits
     dreamPrompt.ts       # answers → prompt, destination → itinerary prompt
     storage.ts           # localStorage sessions + theme
